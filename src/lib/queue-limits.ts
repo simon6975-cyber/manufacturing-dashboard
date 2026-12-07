@@ -9,7 +9,7 @@ import { getCountUnit } from './count-unit';
 
 // 공정흐름도 순서대로 (이름은 장비 정의의 equipmentGroup 과 같아야 한다)
 export const EQUIPMENT_GROUPS = [
-  '연속지출력기', '롤재단', '낱장출력', '코팅', '에폭시', '낱장재단',
+  '연속지출력기', '롤재단', '낱장출력', '라미네이팅', '에폭시', '낱장재단',
   '제본', '중철기', '날개접지기', '2면재단', '시험지접지기', '포장',
 ] as const;
 
@@ -43,7 +43,9 @@ export function useQueueLimits(): { limits: QueueLimits; loading: boolean; error
         const json = await res.json();
         if (cancelled) return;
         if (!json?.ok) throw new Error(json?.error || `HTTP ${res.status}`);
-        setLimits(json.limits || {});
+        const lim: QueueLimits = { ...(json.limits || {}) };
+        if (lim['코팅'] && !lim['라미네이팅']) lim['라미네이팅'] = lim['코팅']; // 옛 이름(코팅)으로 저장된 최대치
+        setLimits(lim);
         setError(null);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));

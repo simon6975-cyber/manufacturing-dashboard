@@ -369,13 +369,15 @@ const DEFAULT_BN_RULES = {
 // 장비군 → getproccnt 공정 (대시보드 ProcessFlowDiagram PROC_QUEUE_RULES 와 같게 유지)
 const GROUP_PROC = {
   '연속지출력기': { code: '02' }, '롤재단': { code: '06', prev: '02' },
-  '낱장출력': { code: '01' }, '코팅': { code: '14', prev: '01' }, '에폭시': { code: '15', prev: '14' },
+  '낱장출력': { code: '01' }, '코팅': { code: '14', prev: '01' }, '라미네이팅': { code: '14', prev: '01' },
+  '에폭시': { code: '15', prev: '14' },
   '제본': { code: '10' }, '중철기': { code: '08' }, '날개접지기': { code: '18' },
   '시험지접지기': { code: '05' }, '포장': { code: '12' },
 };
 // BN2 의 '전공정' — 이 장비군으로 물량을 넘겨주는 장비군 (없으면 BN2 판정 안 함 — 각 파트 첫 공정)
 const PREV_GROUPS = {
-  '롤재단': ['연속지출력기'], '코팅': ['낱장출력'], '에폭시': ['코팅'], '낱장재단': ['에폭시'],
+  // '코팅' 장비군은 장비 관리에서 '라미네이팅'으로 이름이 바뀌어 둘 다 받는다
+  '롤재단': ['연속지출력기'], '코팅': ['낱장출력'], '라미네이팅': ['낱장출력'], '에폭시': ['코팅', '라미네이팅'], '낱장재단': ['에폭시'],
   '제본': ['롤재단', '낱장재단'], '중철기': ['롤재단', '낱장재단'], '시험지접지기': ['롤재단'],
   '날개접지기': ['제본'], '2면재단': ['날개접지기'], '포장': ['제본', '중철기', '시험지접지기', '2면재단'],
 };
@@ -474,7 +476,9 @@ function evaluateBottlenecks(input, st) {
     if (q === 0 && prevGroups) {
       const prevMachines = prevGroups.flatMap((pg) => byGroup.get(pg) || []).filter((m) => m.mcno != null);
       const prevAllIdle = prevMachines.length > 0 && prevMachines.every((m) => liveState(m) === 'IDLE');
-      if (r2.excludePrevIdle && prevAllIdle) gs.emptySince = null;
+      // 전공정 장비를 못 찾으면(장비군 이름 변경 등) 전공정 상태를 알 수 없으니 판정하지 않는다
+      if (prevMachines.length === 0) gs.emptySince = null;
+      else if (r2.excludePrevIdle && prevAllIdle) gs.emptySince = null;
       else if (gs.emptySince == null) gs.emptySince = now;
     } else if (q != null) {
       gs.emptySince = null;
@@ -623,6 +627,7 @@ async function loadBnInputs(now) {
   for (const [k, v] of Object.entries((limitsSnap.exists && limitsSnap.data().limits) || {})) {
     if (typeof v === 'number' && v > 0) limits[groupKeyOf(k)] = v;
   }
+  if (limits['코팅'] && !limits['라미네이팅']) limits['라미네이팅'] = limits['코팅']; // 옛 이름으로 저장된 최대치
   bnInputs = { at: now, rules: (rulesSnap.exists && rulesSnap.data().rules) || {}, limits, machines };
   return bnInputs;
 }
@@ -825,7 +830,7 @@ async function pollOnce() {
 async function main() {
   console.log('');
   console.log('╔═══════════════════════════════════════════════════════╗');
-  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.7     ║');
+  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.8     ║');
   console.log('╠═══════════════════════════════════════════════════════╣');
   console.log(`║ DSPM API: ${DSPM_BASE.padEnd(42)}║`);
   console.log(`║ 폴링간격: ${String(POLL_MS).padEnd(42)}ms ║`);

@@ -332,6 +332,7 @@ const PROC_QUEUE_RULES: Record<string, { code: string; prev?: string }> = {
   '롤재단':       { code: '06', prev: '02' }, // 컷팅 ← 내지
   '낱장출력':     { code: '01' },             // 표지
   '코팅':         { code: '14', prev: '01' }, // 코팅 ← 표지
+  '라미네이팅':   { code: '14', prev: '01' }, // 코팅 장비군의 바뀐 이름
   '에폭시':       { code: '15', prev: '14' }, // 에폭시 ← 코팅
   '제본':         { code: '10' },             // 제본
   '중철기':       { code: '08' },             // 중철

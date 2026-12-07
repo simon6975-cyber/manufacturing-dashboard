@@ -8,6 +8,7 @@
 //      (공정흐름도 장비군 대기물량이 이 값을 읽는다)
 //   4) 병목 판정: 같은 주기로 장비별 병목(BN1~BN5)을 계산해 dspm_live/bottlenecks 에 저장
 //      (규칙은 settings/bottleneck_rules — 대시보드 설정 > 정지/병목코드에서 수정)
+//   5) 리포트 중계: 대시보드 리포트 화면의 요청(report_requests)을 받아 DSPM getreport 결과를 넣어 줌
 //      (공정흐름도 상세패널 '상태 변경 이력'이 이 데이터를 읽는다 — Vercel은 사내망 DSPM에 못 닿음)
 //
 // 실행방법:
@@ -745,6 +746,52 @@ function watchRequests() {
     });
 }
 
+/* ── 리포트 중계 (getreport) ── */
+// 대시보드 리포트 화면이 report_requests/{type_from_to} 에 status=pending 으로 요청을 넣으면
+// DSPM getreport 를 불러 원본 행을 그대로 넣어 준다 (분류 매핑은 대시보드가 한다).
+// 요청 처리·자동 동기화와 별개로 바로 처리 — 사용자가 화면에서 기다리고 있다.
+const REPORT_TYPE_RE = /^[A-Z_]{2,30}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const reportBusy = new Set();
+
+function watchReportRequests() {
+  db.collection('report_requests')
+    .where('status', '==', 'pending')
+    .onSnapshot((snap) => {
+      for (const d of snap.docs) handleReportRequest(d.id, d.data());
+    }, (err) => {
+      log(`⚠️  리포트 요청 구독 오류: ${err.message} — 1분 뒤 재시도`);
+      setTimeout(watchReportRequests, 60000);
+    });
+}
+
+async function handleReportRequest(id, req) {
+  if (reportBusy.has(id)) return;
+  reportBusy.add(id);
+  const ref = db.collection('report_requests').doc(id);
+  try {
+    if (!REPORT_TYPE_RE.test(String(req.type)) || !DATE_RE.test(String(req.from)) || !DATE_RE.test(String(req.to))) {
+      throw new Error('잘못된 요청 (type/from/to)');
+    }
+    const rows = await fetchDspmData(`/api/getreport?type=${req.type}&from=${req.from}&to=${req.to}`, 30000);
+    // 원시값 칸만, 최대 1000행 (Firestore 문서 크기 보호)
+    const clean = rows.slice(0, 1000).map((r) => {
+      const o = {};
+      for (const [k, v] of Object.entries(r || {})) {
+        if (v == null || ['string', 'number', 'boolean'].includes(typeof v)) o[k] = v;
+      }
+      return o;
+    });
+    await ref.update({ status: 'completed', rows: clean, error: null, completedAt: Date.now() });
+    log(`📊 리포트 ${req.type} ${req.from}~${req.to} — ${clean.length}행`);
+  } catch (err) {
+    log(`⚠️  리포트 ${req.type} 실패: ${err.message}`);
+    await ref.update({ status: 'error', error: err.message, completedAt: Date.now() }).catch(() => {});
+  } finally {
+    reportBusy.delete(id);
+  }
+}
+
 async function pollOnce() {
   if (isProcessing) return;
   isProcessing = true;
@@ -778,7 +825,7 @@ async function pollOnce() {
 async function main() {
   console.log('');
   console.log('╔═══════════════════════════════════════════════════════╗');
-  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.6     ║');
+  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.7     ║');
   console.log('╠═══════════════════════════════════════════════════════╣');
   console.log(`║ DSPM API: ${DSPM_BASE.padEnd(42)}║`);
   console.log(`║ 폴링간격: ${String(POLL_MS).padEnd(42)}ms ║`);
@@ -819,6 +866,7 @@ async function main() {
     setInterval(syncProccnt, PROCCNT_SEC * 1000);
   }
   watchRequests();
+  watchReportRequests();
   setInterval(pollOnce, POLL_MS);
   pollOnce(); // 즉시 1회 체크
 }

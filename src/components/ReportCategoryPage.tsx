@@ -14,8 +14,8 @@ import { fetchApiJson, describeLoadError } from '@/lib/fetch-error';
 
 /** label 이 '내지'·'표지' 면 원본 행 중 그 구분(내지/표지 칸)만 모은다 */
 export interface ReportGroup { label?: string; items: string[] }
-/** type: DSPM getreport type (PROD_FORM·PROD·PROD_METHOD·PROD_SPEC·PROD_PAPER·PROD_POSTPROC) */
-export interface ReportTab { key: string; label: string; type: string; groups: ReportGroup[] }
+/** type: DSPM getreport type (PROD_FORM·PROD·PROD_METHOD·PROD_SPEC·PROD_PAPER·PROD_POSTPROC), unit: 수량 단위(기본 '부') */
+export interface ReportTab { key: string; label: string; type: string; unit?: string; groups: ReportGroup[] }
 
 const POLL_MS = 1500;
 const TIMEOUT_MS = 60 * 1000;
@@ -24,7 +24,7 @@ const SERIES = Array.from({ length: 8 }, (_, i) => `var(--series-${i + 1})`);
 // 범주색은 항목 순서대로 고정 — 9번째(제품별 '기타')부터는 회색
 const colorOf = (i: number) => (i < SERIES.length ? SERIES[i] : 'var(--series-other)');
 
-function GroupCard({ group, rawRows }: { group: ReportGroup; rawRows: RawRow[] | null }) {
+function GroupCard({ group, rawRows, unit }: { group: ReportGroup; rawRows: RawRow[] | null; unit: string }) {
   const [showRaw, setShowRaw] = useState(false);
   const loaded = rawRows != null;
   const { quantities, mapped } = loaded ? aggregate(rawRows, group.items, group.label) : { quantities: {} as Record<string, number>, mapped: [] };
@@ -42,7 +42,7 @@ function GroupCard({ group, rawRows }: { group: ReportGroup; rawRows: RawRow[] |
           <thead>
             <tr className="text-[11px] text-gray-500 border-b border-gray-800">
               <th className="text-left font-medium px-4 py-2">구분</th>
-              <th className="text-right font-medium px-4 py-2">수량</th>
+              <th className="text-right font-medium px-4 py-2">수량/{unit}</th>
             </tr>
           </thead>
           <tbody>
@@ -77,13 +77,13 @@ function GroupCard({ group, rawRows }: { group: ReportGroup; rawRows: RawRow[] |
                 <Tooltip
                   contentStyle={{ backgroundColor: '#111827', border: '1px solid #1f2937', borderRadius: 8, fontSize: 12 }}
                   itemStyle={{ color: '#f3f4f6' }}
-                  formatter={(v, name) => [`${Number(v).toLocaleString()} (${total > 0 ? (Number(v) / total * 100).toFixed(1) : 0}%)`, String(name)]} />
+                  formatter={(v, name) => [`${Number(v).toLocaleString()} ${unit} (${total > 0 ? (Number(v) / total * 100).toFixed(1) : 0}%)`, String(name)]} />
               )}
             </PieChart>
           </ResponsiveContainer>
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <span className="text-[11px] text-gray-500 text-center leading-tight">
-              {pieData.length > 0 ? <>합계<br /><span className="text-sm font-bold text-gray-200">{total.toLocaleString()}</span></> : loaded ? '수량 없음' : '조회 전'}
+              {pieData.length > 0 ? <>합계<br /><span className="text-sm font-bold text-gray-200">{total.toLocaleString()}</span><span className="text-[10px] text-gray-500 ml-0.5">{unit}</span></> : loaded ? '수량 없음' : '조회 전'}
             </span>
           </div>
         </div>
@@ -210,7 +210,7 @@ export default function ReportCategoryPage({ title, description, tabs }: {
 
       <div className="space-y-4">
         {tab.groups.map((g, gi) => (
-          <GroupCard key={`${tab.key}-${gi}`} group={g} rawRows={rowsByType ? rowsByType[tab.type] ?? [] : null} />
+          <GroupCard key={`${tab.key}-${gi}`} group={g} unit={tab.unit ?? '부'} rawRows={rowsByType ? rowsByType[tab.type] ?? [] : null} />
         ))}
       </div>
     </div>

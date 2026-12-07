@@ -361,7 +361,7 @@ async function syncProccnt() {
 // 규칙 기본값 — 대시보드 src/lib/bottleneck-rules.ts DEFAULT_BOTTLENECK_RULES 와 같게 유지
 const DEFAULT_BN_RULES = {
   BN1: { enabled: true, name: '대기물량병목', overloadMinutes: 30, countThreshold: 10, windowHours: 24 },
-  BN2: { enabled: true, name: '전공정병목', emptyMinutes: 60, excludePrevIdle: true },
+  BN2: { enabled: true, name: '전공정병목', emptyMinutes: 60, excludePrevIdle: true, excludeGroups: ['에폭시'] },
   BN3: { enabled: true, name: '동시성병목', stopCodes: ['S1', 'S2', 'S3'], countThreshold: 20, windowHours: 2 },
   BN4: { enabled: true, name: '대량물량병목', runMinutes: 180 },
   BN5: { enabled: true, name: '긴급물량병목', stopCodes: ['S6'], countThreshold: 5, windowHours: 6 },
@@ -473,7 +473,11 @@ function evaluateBottlenecks(input, st) {
 
     const r2 = rules.BN2;
     const prevGroups = PREV_GROUPS[g];
-    if (q === 0 && prevGroups) {
+    // 판정 제외 장비군 — 에폭시처럼 일부 물량만 거치는 공정은 대기물량 0 이 평소 상태라 병목이 아니다
+    const bn2Excluded = (r2.excludeGroups || []).map(groupKeyOf).includes(g);
+    if (bn2Excluded) {
+      gs.emptySince = null;
+    } else if (q === 0 && prevGroups) {
       const prevMachines = prevGroups.flatMap((pg) => byGroup.get(pg) || []).filter((m) => m.mcno != null);
       const prevAllIdle = prevMachines.length > 0 && prevMachines.every((m) => liveState(m) === 'IDLE');
       // 전공정 장비를 못 찾으면(장비군 이름 변경 등) 전공정 상태를 알 수 없으니 판정하지 않는다
@@ -638,6 +642,11 @@ async function runBottleneckTick() {
   if (bnState == null) {
     const snap = await db.doc('dspm_live/bottleneck_state').get();
     bnState = (snap.exists && snap.data().state) || {};
+    // v1.9 첫 실행: v1.7 이전이 남긴 '대기물량 0 시작 시각'은 전공정 판단이 틀린 채 쌓인 값이라 비운다
+    if ((bnState.v || 0) < 2) {
+      for (const gs of Object.values(bnState.groups || {})) gs.emptySince = null;
+      bnState.v = 2;
+    }
   }
 
   // 실시간 상태 (DSPM getmachinestate) — 매칭코드 필드가 있으면 BN4 에 쓴다
@@ -830,7 +839,7 @@ async function pollOnce() {
 async function main() {
   console.log('');
   console.log('╔═══════════════════════════════════════════════════════╗');
-  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.8     ║');
+  console.log('║     DSPM Log Sync — 사내PC 동기화 스크립트 v1.9     ║');
   console.log('╠═══════════════════════════════════════════════════════╣');
   console.log(`║ DSPM API: ${DSPM_BASE.padEnd(42)}║`);
   console.log(`║ 폴링간격: ${String(POLL_MS).padEnd(42)}ms ║`);

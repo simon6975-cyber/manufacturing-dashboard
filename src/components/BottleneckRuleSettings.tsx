@@ -141,6 +141,15 @@ export default function BottleneckRuleSettings() {
                     전공정 장비가 모두 IDLE 이면 제외
                   </label>
                 )}
+                {code === 'BN2' && (
+                  <label className="flex items-center gap-1.5 text-xs text-gray-400">
+                    판정 제외 장비군
+                    <input type="text" defaultValue={((r.excludeGroups as string[]) || []).join(', ')} key={((r.excludeGroups as string[]) || []).join(',')}
+                      onBlur={(e) => update(code, { excludeGroups: Array.from(new Set(e.target.value.split(/[,\n]+/).map((x) => x.trim()).filter(Boolean))) })}
+                      placeholder="예: 에폭시"
+                      className="w-40 bg-gray-900 border border-gray-700 rounded px-2 py-1 text-gray-100 outline-none focus:border-blue-500" />
+                  </label>
+                )}
               </div>
             </div>
           );

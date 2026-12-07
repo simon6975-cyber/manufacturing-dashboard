@@ -25,7 +25,7 @@ import {
 import { useCollapsible } from '@/lib/useCollapsible';
 import { useTheme } from '@/lib/useTheme';
 
-const APP_VERSION = 'v2.27.2';
+const APP_VERSION = 'v2.27.3';
 
 type NavItem = {
   href: string;
